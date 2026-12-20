@@ -22,6 +22,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C7856FF430D8911D00A3880C /* CloudKitSynchronizer.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = CloudKitSynchronizer.xcodeproj; sourceTree = "<group>"; };
 		C7875923267D1BD70030C77C /* CloudKitSynchronizerApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CloudKitSynchronizerApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C7B10FDE2B7836BD004D429C /* CloudKitSynchronizerIntegrationTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CloudKitSynchronizerIntegrationTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -88,6 +89,11 @@
 				C7875923267D1BD70030C77C /* CloudKitSynchronizerApp.app */,
 				C7B10FDE2B7836BD004D429C /* CloudKitSynchronizerIntegrationTests.xctest */,
 			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C7856FFE30D8911D00A3880C /* Products */ = {
+			isa = PBXGroup;
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -170,6 +176,12 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C7653B5F2243390B000CDABB /* Products */;
 			projectDirPath = "";
+			projectReferences = (
+				{
+					ProductGroup = C7856FFE30D8911D00A3880C /* Products */;
+					ProjectRef = C7856FF430D8911D00A3880C /* CloudKitSynchronizer.xcodeproj */;
+				},
+			);
 			projectRoot = "";
 			targets = (
 				C78758FC267D1BD70030C77C /* CloudKitSynchronizerApp */,
