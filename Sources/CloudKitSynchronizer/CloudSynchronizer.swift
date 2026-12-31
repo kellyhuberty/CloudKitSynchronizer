@@ -220,7 +220,13 @@ public class CloudSynchronizer {
     }
     
     private var observers:[TableObserving] = []
-    
+
+    /// Pulled records waiting to be staged in `SyncCloudRecords`. CloudKit delivers
+    /// records one at a time; writing each in its own transaction is very slow for
+    /// large pulls (every commit also runs every table observer), so they are
+    /// buffered and written in batches.
+    private let pendingPulledRecords = BatchBuffer<CKRecord>(batchSize: 400)
+
     private let assetProcessor: AssetProcessing
 
     ///Unused
@@ -892,36 +898,59 @@ extension CloudSynchronizer: CloudRecordPullOperationDelegate {
     
     func cloudPullOperation(_ operation: CloudRecordPullOperation, processedUpdatedRecords: [CKRecord], status: CloudRecordOperationStatus) {
 
-        let cloudRecordError: CloudRecordError?
-        
         if case .error(let error) = status {
-            cloudRecordError = preprocessCloudKitError(error)
+            let cloudRecordError = preprocessCloudKitError(error)
+
+            // Keep staged writes in arrival order before writing the error.
+            flushPendingPulledRecords()
+
+            try? write { [weak self] (db) in
+                try? self?.cloudRecordStore.checkinCloudRecords(processedUpdatedRecords,
+                                                                with: .pullingUpdate,
+                                                                having: CloudRecordMutationType.All,
+                                                                error: cloudRecordError,
+                                                                using:db)
+            }
+            return
         }
-        else {
-            cloudRecordError = nil
+
+        if pendingPulledRecords.append(contentsOf: processedUpdatedRecords) {
+            flushPendingPulledRecords()
         }
-        
+    }
+
+    /// Writes all buffered pulled records to `SyncCloudRecords` in a single transaction.
+    private func flushPendingPulledRecords() {
+        let records = pendingPulledRecords.drain()
+
+        guard !records.isEmpty else {
+            return
+        }
+
         try? write { [weak self] (db) in
-            try? self?.cloudRecordStore.checkinCloudRecords(processedUpdatedRecords,
+            try? self?.cloudRecordStore.checkinCloudRecords(records,
                                                             with: .pullingUpdate,
                                                             having: CloudRecordMutationType.All,
-                                                            error: cloudRecordError,
+                                                            error: nil,
                                                             using:db)
         }
-        
     }
-    
+
     func cloudPullOperation(_ operation: CloudRecordPullOperation, processedDeletedRecordIds: [CKRecord.ID], status: CloudRecordOperationStatus) {
-        
+
         let cloudRecordError: CloudRecordError?
-        
+
         if case .error(let error) = status {
             cloudRecordError = preprocessCloudKitError(error)
         }
         else {
             cloudRecordError = nil
         }
-        
+
+        // A buffered update for this record must be staged before the delete,
+        // otherwise flushing it later would overwrite the delete.
+        flushPendingPulledRecords()
+
         try? write { [weak self] (db) in
             try? self?.cloudRecordStore.checkinCloudRecordIds(processedDeletedRecordIds,
                                                             with: .pullingDelete,
@@ -933,10 +962,14 @@ extension CloudSynchronizer: CloudRecordPullOperationDelegate {
     }
     
     func cloudPullOperation(_ operation: CloudRecordPullOperation, pulledNewChangeTag: CKServerChangeToken?) {
+        // The token covers every record delivered so far, so those must be
+        // persisted before the token is.
+        flushPendingPulledRecords()
         self.currentChangeTag = pulledNewChangeTag
     }
-    
+
     func cloudPullOperationDidComplete(_ operation: CloudRecordPullOperation) {
+        flushPendingPulledRecords()
         do {
             try self.propagatePulledChangesToDatabase()
         } catch let error {
